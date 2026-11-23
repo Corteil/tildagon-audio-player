@@ -1,0 +1,13 @@
+Audio Player for the Tildagon
+Copyright (c) 2026 Brian Corteil. MIT License, see LICENSE.
+
+_mp3.mpy is native code built from natmod/ and contains minimp3 by lieff
+(https://github.com/lieff/minimp3), dedicated to the public domain (CC0).
+
+_imgtool.mpy and imgtool.py come from Tildagon-gallery and contain code from
+these libraries by Larry Bank (bitbank2), used under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0):
+
+  JPEGDEC  https://github.com/bitbank2/JPEGDEC
+  PNGdec   https://github.com/bitbank2/PNGdec
+  JPEGENC  https://github.com/bitbank2/JPEGENC

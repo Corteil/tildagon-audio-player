@@ -1,0 +1,14 @@
+[app]
+name = "Audio Player"
+category = "Media"
+menu = "Apps"
+
+[entry]
+class = "AudioPlayerApp"
+
+[metadata]
+author = "Corteil"
+license = "MIT"
+url = "https://github.com/Corteil/tildagon-audio-player"
+description = "MP3 and WAV player for the SD hexpansion, in stereo on an I2S amp, with album art."
+version = "1"
