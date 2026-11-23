@@ -6,3 +6,4 @@ natmod/.mpy_ld_cache*/
 natmod/test/host_mp3.c
 natmod/test/host_mp3.so
 tools/.bench_run.py
+natmod/_mp3.mpy
