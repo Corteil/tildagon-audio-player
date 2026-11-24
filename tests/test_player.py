@@ -268,7 +268,7 @@ pl.volume = 3
 pl.play(src)
 pl.pump()
 quiet = max(abs(v) for v in struct.unpack("<%dh" % (len(AMPS[-1].data) // 2), AMPS[-1].data))
-check(quiet < loud * 0.1 and quiet > 0, "player: volume scales the sound (%d vs %d)" % (quiet, loud))
+check(quiet < loud * 0.2 and quiet > 0, "player: volume scales the sound (%d vs %d)" % (quiet, loud))
 pl.volume = 0
 NOW[0] += 100
 before = len(AMPS[-1].data)

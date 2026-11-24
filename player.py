@@ -37,7 +37,9 @@ LEAD_MS = 350
 IBUF = 80000            # bytes: 416 ms of 48 kHz 16-bit stereo
 I2S_ID = 0
 PORT = 2
-GAIN = (0, 6, 10, 16, 24, 36, 52, 76, 108, 150, 200, 256)   # volume 0..11 -> gain/256
+# volume 0..11 -> gain/256: 8 is as recorded, 9-11 boost quiet recordings (loud
+# parts clip), below 8 about 2 dB a step
+GAIN = (0, 20, 40, 64, 90, 128, 161, 203, 256, 322, 406, 512)
 VOLUME = 6
 MAX_WRITES = 12         # frames written in one pump at most, so a pump never takes long
 

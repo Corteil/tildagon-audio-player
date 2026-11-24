@@ -8,7 +8,7 @@
     src.position()                 # seconds decoded so far
     src.close()
 
-gain is 0..256 (256 = as recorded). Mono files come out on both channels.
+gain is 0..512 (256 = as recorded; above that is clipped). Mono files come out on both channels.
 
 MP3 needs the native module _mp3.mpy (natmod/; MicroPython 1.28, mpy 11014).
 If it won't load, `mp3_ok` is False and only WAV plays. WAV: 8 or 16-bit PCM,
@@ -58,6 +58,14 @@ if _VIPER:
             if gain != 256:
                 l = (l * gain) >> 8
                 r = (r * gain) >> 8
+                if l > 32767:
+                    l = 32767
+                elif l < -32768:
+                    l = -32768
+                if r > 32767:
+                    r = 32767
+                elif r < -32768:
+                    r = -32768
             dst[2 * i] = l & 0xFFFF
             dst[2 * i + 1] = r & 0xFFFF
             if l < 0:
@@ -88,6 +96,14 @@ if _VIPER:
             if gain != 256:
                 l = (l * gain) >> 8
                 r = (r * gain) >> 8
+                if l > 32767:
+                    l = 32767
+                elif l < -32768:
+                    l = -32768
+                if r > 32767:
+                    r = 32767
+                elif r < -32768:
+                    r = -32768
             dst[2 * i] = l & 0xFFFF
             dst[2 * i + 1] = r & 0xFFFF
             if l < 0:
