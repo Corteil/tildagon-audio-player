@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fetch minimp3 (CC0, by lieff) into ./libs, pinned to the tested commit, and
+# Fetch minimp3 (CC0, by lieff) and JPEGDEC into ./libs, pinned to the tested commit, and
 # make libs/minimp3_heap.h: the same decoder with its ~16 KB scratch area moved
 # off the C stack (the badge's MicroPython task stack is too small for it) into
 # memory the caller passes in (mp3_scratch_mem, set by mp3_mod.c on each call).
@@ -12,6 +12,14 @@ fi
 git -C libs/minimp3 fetch -q origin
 git -C libs/minimp3 checkout -q 48e3a08
 echo "minimp3 at 48e3a08"
+
+# JPEGDEC (Apache 2.0, Larry Bank) for album art, at the commit Tildagon-gallery uses
+if [ ! -d libs/jpegdec/.git ]; then
+    git clone -q https://github.com/bitbank2/JPEGDEC libs/jpegdec
+fi
+git -C libs/jpegdec fetch -q origin
+git -C libs/jpegdec checkout -q 484cb4e1466eea5382b6ff6387365dec81734d2b
+echo "jpegdec at 484cb4e"
 
 sed -e '/^int mp3dec_decode_frame(mp3dec_t \*dec/,$ {
     s/mp3dec_scratch_t scratch;/mp3dec_scratch_t *scratch_p = (mp3dec_scratch_t *)mp3_scratch_mem;/

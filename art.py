@@ -1,30 +1,30 @@
 """Album art: the cover in a track's tags, or a cover picture in its folder,
-shrunk to SIZE px and kept in the folder's .art/ so it is quick to draw next
-time.
+cropped square, shrunk to SIZE px and kept in the folder's .art/ as a small
+uncompressed PNG, so it is quick to draw next time.
 
     a = find(track_path, tag_dict, build=True)  -> (path, w, h) or None
 
-Shrinking uses the gallery's imgtool (_imgtool.mpy, JPEGDEC/PNGdec/JPEGENC).
-It blocks for a moment (a big cover can take a few hundred ms), so the player
-only builds art between tracks, or for Settings > Make album art. Without
-imgtool, small JPEG covers are drawn as they are and big ones are left out.
+Shrinking is _mp3.art() (the JPEG decoder in the player's own native module:
+artcore.c + JPEGDEC). It blocks for a moment (a big cover can take a few
+hundred ms), so the player only builds art between tracks, or for Settings >
+Make album art. PNG covers aren't shrunk on the badge (the PNG decoder would
+use too much of its internal RAM); small ones are drawn as they are.
 """
 import os
 
 try:
-    from . import imgtool
+    from . import _mp3
 except (ImportError, ValueError):       # the native part doesn't suit this firmware
     try:
-        import imgtool                  # the PC tests' stand-in
+        import _mp3                     # the PC tests' stand-in
     except (ImportError, ValueError):
-        imgtool = None
+        _mp3 = None
 
-SIZE = 120              # pixels, longest side
-QUALITY = 85
+SIZE = 120              # pixels, square
 DIR = ".art"
 NAMES = ("cover", "folder", "front", "album", "albumart", "albumartsmall")
 PICS = (".jpg", ".jpeg", ".png")
-RAW_MAX = 40000         # without imgtool, JPEGs up to this many bytes are drawn as they are
+RAW_MAX = 40000         # pictures that can't be shrunk are drawn as they are up to this many bytes
 CHUNK = 4096
 
 _failed = set()         # sources that couldn't be done this run
@@ -85,25 +85,49 @@ def forget(folder=None):
         _folders.pop(folder, None)
 
 
-def _size(path):
-    if imgtool is not None:
-        try:
-            return imgtool.size(path)
-        except Exception:
-            pass
+def _png_size(path):
+    try:
+        with open(path, "rb") as f:
+            h = f.read(24)
+        if h[:8] == b"\x89PNG\r\n\x1a\n":
+            return (int.from_bytes(h[16:20], "big"), int.from_bytes(h[20:24], "big"))
+    except OSError:
+        pass
     return (SIZE, SIZE)
 
 
-def _copy(src, off, n, dst):
-    buf = bytearray(CHUNK)
-    with open(src, "rb") as fi, open(dst, "wb") as fo:
-        fi.seek(off)
-        while n > 0:
-            got = fi.readinto(memoryview(buf)[:min(CHUNK, n)])
-            if not got:
-                break
-            fo.write(memoryview(buf)[:got])
-            n -= got
+class _Window:
+    """Part of an open file (a cover inside an MP3) as a file of its own."""
+    def __init__(self, f, off, n):
+        self.f, self.off, self.n, self.pos = f, off, n, 0
+
+    def seek(self, pos):
+        self.pos = max(0, min(pos, self.n))
+        self.f.seek(self.off + self.pos)
+
+    def readinto(self, buf):
+        k = min(len(buf), self.n - self.pos)
+        if k <= 0:
+            return 0
+        got = self.f.readinto(memoryview(buf)[:k]) or 0
+        self.pos += got
+        return got
+
+
+def _shrink(f, off, n, out):
+    """The JPEG at f[off:off+n] as a SIZE x SIZE PNG in out; (w, h)."""
+    w = _Window(f, off, n)
+    w.seek(0)
+    png, pw, ph = _mp3.art(w.readinto, w.seek, n, bytearray(CHUNK), SIZE)
+    tmp = out + ".part"
+    try:
+        with open(tmp, "wb") as o:
+            o.write(png)
+        os.rename(tmp, out)
+    except OSError:
+        _remove(tmp)
+        raise
+    return (pw, ph)
 
 
 def find(track, tags, build=True):
@@ -113,51 +137,59 @@ def find(track, tags, build=True):
         # named by the picture's size: an album's tracks usually carry the same
         # cover, so it is shrunk once for them all
         key = "e%d" % emb[1]
-        src = None
+        src, off, n, jpeg = track, emb[0], emb[1], emb[2] == "image/jpeg"
     else:
         cover = folder_cover(folder)
         if cover is None:
             return None
         key = "f_" + cover.rpartition(".")[0]
-        src = folder + "/" + cover
+        src, off = folder + "/" + cover, 0
+        try:
+            n = os.stat(src)[6]
+        except OSError:
+            return None
+        jpeg = not cover.lower().endswith(".png")
     cache = folder + "/" + DIR
-    out = "%s/%s.jpg" % (cache, key)
+    out = "%s/%s.png" % (cache, key)
     if _exists(out):
-        w, h = _size(out)
+        w, h = _png_size(out)
         return (out, w, h)
     ident = (folder, key)
-    if not build or ident in _failed:
+    if ident in _failed:
+        return None
+    if not (jpeg and _mp3 is not None):
+        # can't shrink it here: a small picture file is drawn as it is
+        if not emb and n <= RAW_MAX:
+            return (src, SIZE, SIZE)
+        if emb and n <= RAW_MAX and build:
+            raw = "%s/%s.%s" % (cache, key, "jpg" if jpeg else "png")
+            if not _exists(raw):
+                try:
+                    os.mkdir(cache)
+                except OSError:
+                    pass
+                try:
+                    _copy(track, off, n, raw)
+                except OSError:
+                    _failed.add(ident)
+                    return None
+            return (raw, SIZE, SIZE)
+        _failed.add(ident)
+        return None
+    if not build:
         return None
     try:
         os.mkdir(cache)
     except OSError:
         pass
-    tmp = out + ".part"
-    raw = None
     try:
-        if emb:
-            raw = out + ".src"
-            _copy(track, emb[0], emb[1], raw)
-            src = raw
-        if imgtool is None:
-            if src.lower().endswith(".png") or (emb and emb[2] != "image/jpeg") or os.stat(src)[6] > RAW_MAX:
-                raise ValueError("too big to draw without imgtool")
-            if raw:
-                os.rename(raw, out)
-                raw = None
-                return (out, SIZE, SIZE)
-            return (src, SIZE, SIZE)
-        w, h = imgtool.resize(src, tmp, SIZE, QUALITY)
-        os.rename(tmp, out)
+        with open(src, "rb") as f:
+            w, h = _shrink(f, off, n, out)
         return (out, w, h)
     except Exception as e:
         print("audioplayer: no art for", track, repr(e))
         _failed.add(ident)
-        _remove(tmp)
         return None
-    finally:
-        if raw:
-            _remove(raw)
 
 
 def build_all(folder, tag_reader, progress=None):

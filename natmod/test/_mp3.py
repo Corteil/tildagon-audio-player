@@ -29,3 +29,29 @@ def decode(state, inbuf, start, end, out, gain, info):
     for i in range(6):
         info[i] = ia[i]
     return s
+
+
+_art = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), "host_art.so"))
+
+
+def art(readinto, seek, size, buf, n):
+    """Same as the badge's _mp3.art: the file through readinto/seek."""
+    seek(0)
+    data = bytearray()
+    while len(data) < size:
+        got = readinto(buf)
+        if not got:
+            break
+        data += buf[:got]
+    out = ctypes.POINTER(ctypes.c_uint8)()
+    ol, w, h = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+    rc = _art.host_art(bytes(data), len(data), n, ctypes.byref(out), ctypes.byref(ol), ctypes.byref(w), ctypes.byref(h))
+    if rc == -2:
+        raise NotImplementedError("only JPEG")
+    if rc == -3:
+        raise MemoryError("picture too big for memory")
+    if rc:
+        raise ValueError("not a readable JPEG")
+    png = ctypes.string_at(out, ol.value)
+    _art.host_free(out)
+    return png, w.value, h.value

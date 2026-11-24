@@ -107,8 +107,98 @@ static mp_obj_t mp3_decode(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp3_decode_obj, 7, 7, mp3_decode);
 
+/* ---- album art: artcore.c (JPEG in, square PNG out) -----------------------
+ *
+ *   _mp3.art(readinto, seek, size, buf, n) -> (png_bytes, width, height)
+ *
+ * readinto(buf) and seek(pos) are an open binary file's methods, size its
+ * length, buf a bytearray (>= 512) for reading in chunks. The picture is
+ * centre-cropped square and shrunk to n x n (smaller pictures keep their size),
+ * as an uncompressed PNG the badge draws quickly. JPEG only: other files raise
+ * NotImplementedError; damaged ones ValueError. Memory comes from the
+ * MicroPython heap (PSRAM on the badge).
+ */
+#include "imgcore.h"
+
+void *img_alloc(size_t n) { return m_malloc(n); }
+void img_release(void *p) { if (p) m_free(p); }
+
+typedef struct {
+    mp_obj_t readinto, seek, buf;
+    uint8_t *bytes;
+    int cur, fpos, bstart, bhave;
+} reader_t;
+
+static int rd_read(void *c, uint8_t *dst, int len) {
+    reader_t *r = (reader_t *)c;
+    int total = 0;
+    while (len > 0) {
+        if (r->cur < r->bstart || r->cur >= r->bstart + r->bhave) {
+            mp_obj_t n_obj;
+            int n;
+            if (r->cur != r->fpos) {
+                mp_obj_t pos = mp_obj_new_int(r->cur);
+                mp_call_function_n_kw(r->seek, 1, 0, &pos);
+                r->fpos = r->cur;
+            }
+            n_obj = mp_call_function_n_kw(r->readinto, 1, 0, &r->buf);
+            n = (n_obj == mp_const_none) ? 0 : (int)mp_obj_get_int(n_obj);
+            r->bstart = r->fpos;
+            r->bhave = n;
+            r->fpos += n;
+            if (n <= 0) break;
+        }
+        {
+            int off = r->cur - r->bstart, n = r->bhave - off;
+            if (n > len) n = len;
+            memcpy(dst, r->bytes + off, n);
+            dst += n; len -= n; total += n; r->cur += n;
+        }
+    }
+    return total;
+}
+
+static int rd_seek(void *c, int pos) {
+    ((reader_t *)c)->cur = pos;   /* the file only moves when data is wanted */
+    return 0;
+}
+
+static mp_obj_t mp3_art(size_t n_args, const mp_obj_t *args) {
+    reader_t r;
+    imgio_t io;
+    imgout_t out;
+    mp_buffer_info_t bi;
+    mp_obj_t items[3];
+    int rc;
+    (void)n_args;
+    mp_get_buffer_raise(args[3], &bi, MP_BUFFER_RW);
+    if (bi.len < 512) mp_raise_ValueError("buffer too small");
+    r.readinto = args[0]; r.seek = args[1]; r.buf = args[3];
+    r.bytes = (uint8_t *)bi.buf;
+    r.cur = r.fpos = r.bstart = r.bhave = 0;
+    io.ctx = &r;
+    io.size = (int)mp_obj_get_int(args[2]);
+    io.read = rd_read;
+    io.seek = rd_seek;
+    rc = img_make(&io, IMG_THUMB_PNG, (int)mp_obj_get_int(args[4]), 0, &out);
+    switch (rc) {
+        case IMG_OK: break;
+        case IMG_E_UNSUPPORTED: mp_raise_NotImplementedError("only baseline/progressive JPEG");
+        case IMG_E_MEMORY: mp_fun_table.raise_msg(mp_fun_table.load_global(MP_QSTR_MemoryError), "picture too big for memory");
+        case IMG_E_PARAM: mp_raise_ValueError("bad size");
+        default: mp_raise_ValueError("not a readable JPEG");
+    }
+    items[0] = mp_obj_new_bytes(out.data, out.len);
+    items[1] = mp_obj_new_int(out.width);
+    items[2] = mp_obj_new_int(out.height);
+    img_free(out.data);
+    return mp_obj_new_tuple(3, items);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp3_art_obj, 5, 5, mp3_art);
+
 mp_obj_t mpy_init(mp_obj_fun_bc_t *self, size_t n_args, size_t n_kw, mp_obj_t *args) {
     MP_DYNRUNTIME_INIT_ENTRY
+    mp_store_global(MP_QSTR_art, MP_OBJ_FROM_PTR(&mp3_art_obj));
     mp_store_global(MP_QSTR___name__, MP_OBJ_NEW_QSTR(MP_QSTR__mp3));
     mp_store_global(MP_QSTR_STATE, MP_OBJ_NEW_SMALL_INT(STATE_SIZE));
     mp_store_global(MP_QSTR_OUT, MP_OBJ_NEW_SMALL_INT(OUT_SIZE));

@@ -11,9 +11,10 @@ MPY_DIR ?= ../../micropython
 MOD = _mp3
 ARCH ?= xtensawin
 
-SRC = mp3_mod.c shim.c
+J = libs/jpegdec/src
+SRC = mp3_mod.c shim.c artcore.c lib_jpegdec.c
 
-CFLAGS += -fno-tree-loop-distribute-patterns -Ilibs -O2 -w
+CFLAGS += -fno-tree-loop-distribute-patterns -DNO_SIMD -Ilibs -I. -Ishim -I$(J) -Os -w
 CFLAGS += -fdata-sections
 XTENSA_LIB := $(abspath $(dir $(realpath $(shell command -v xtensa-esp32-elf-gcc 2>/dev/null)))../lib)
 ifneq (,$(wildcard $(XTENSA_LIB)/xtensa_esp32s3.so))

@@ -120,7 +120,7 @@ def _size(path):
     return Image.open(path).size
 
 
-mod("imgtool", resize=_resize, size=_size)
+
 
 # ---- the package -----------------------------------------------------------
 spec = importlib.util.spec_from_file_location("audioplayer", REPO + "/__init__.py", submodule_search_locations=[REPO])
@@ -208,13 +208,27 @@ def check(cond, what):
 t = T.read(ALB + "/01 song.mp3")
 check(t.get("title") == "Song 1" and t.get("artist") == "The Badgers" and "art" in t, "tags: title, artist, cover")
 a = ART.find(ALB + "/01 song.mp3", t)
-check(a is not None and a[1] <= 120 and a[2] <= 120 and os.path.exists(a[0]), "art: embedded cover shrunk to 120 px")
+check(a is not None and (a[1], a[2]) == (120, 120) and os.path.exists(a[0]), "art: embedded cover shrunk to 120 px")
+from PIL import Image
+im = Image.open(a[0])
+check(im.format == "PNG" and im.size == (120, 120), "art: the cache file is a 120 px PNG Pillow can read")
+px = im.convert("RGB").getpixel((60, 60))
+ref = Image.open(TMP + "/cover.jpg").convert("RGB").resize((120, 120)).getpixel((60, 60))
+check(all(abs(x - y) < 40 for x, y in zip(px, ref)), "art: looks like the cover (%s vs %s)" % (px, ref))
 a2 = ART.find(ALB + "/02 song.mp3", T.read(ALB + "/02 song.mp3"))
 check(a2 and a2[0] == a[0], "art: same cover shared by an album's tracks")
 check(len(os.listdir(ALB + "/.art")) == 1, "art: one cache file, no leftovers")
 a3 = ART.find(MUSIC + "/Loose/beep.wav", {})
-check(a3 is not None and a3[1] == 120 and a3[2] == 80, "art: folder.jpg used (kept its shape)")
+check(a3 is not None and a3[1] == 120 and a3[2] == 120 and a3[0].endswith(".png"), "art: folder.jpg cropped square to a PNG")
 check(ART.find(MUSIC + "/Empty/x.mp3", {}) is None, "art: none for a folder without pictures")
+os.makedirs(MUSIC + "/Pngs")
+ff("-f", "lavfi", "-i", "testsrc2=size=64x64:duration=1", "-frames:v", "1", MUSIC + "/Pngs/cover.png")
+a4 = ART.find(MUSIC + "/Pngs/x.mp3", {})
+check(a4 and a4[0].endswith("/Pngs/cover.png"), "art: a small PNG cover is drawn as it is")
+os.makedirs(MUSIC + "/BigPng")
+ff("-f", "lavfi", "-i", "testsrc2=size=800x800:duration=1", "-frames:v", "1", MUSIC + "/BigPng/cover.png")
+check(ART.find(MUSIC + "/BigPng/x.mp3", {}) is None, "art: a big PNG cover is left out")
+shutil.rmtree(MUSIC + "/Pngs"); shutil.rmtree(MUSIC + "/BigPng")
 
 # ---- library -----------------------------------------------------------------
 dirs, tracks = L.listing(MUSIC + "/Loose")

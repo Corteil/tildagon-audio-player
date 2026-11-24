@@ -20,7 +20,9 @@ A USB keyboard's Space/Backspace are next/previous.
 
 **Album art**: the cover in the MP3's tags (ID3 APIC), or `cover.jpg`,
 `folder.jpg`, `front.jpg`, `album.jpg`, `AlbumArt_*.jpg` (or PNG), or the only picture in
-the folder. It is shrunk to 120 px once and kept in the folder's `.art/`.
+the folder. It is cropped square, shrunk to 120 px once and kept in the folder's `.art/` as a
+small PNG. JPEG covers are shrunk on the badge; PNG covers are only shown if they
+are small (under 40 KB), as the PNG decoder would take too much internal RAM.
 Shrinking takes a moment, so it happens between tracks; Settings > Make album
 art does the whole card at once.
 
@@ -45,8 +47,7 @@ Mono plays on both speakers.
 | `tags.py` | ID3v1/v2.2/v2.3/v2.4 names and embedded cover |
 | `art.py` | finding, shrinking and caching covers |
 | `library.py` | the SD card and its folders |
-| `_mp3.mpy`, `natmod/` | the native MP3 decoder ([minimp3](https://github.com/lieff/minimp3), CC0) |
-| `imgtool.py`, `_imgtool.mpy` | picture shrinking, from Tildagon-gallery (bitbank2 libraries, Apache 2.0) |
+| `_mp3.mpy`, `natmod/` | native code: the MP3 decoder ([minimp3](https://github.com/lieff/minimp3), CC0) and the album-art JPEG shrinker (`artcore.c`, trimmed from Tildagon-gallery, on [JPEGDEC](https://github.com/bitbank2/JPEGDEC), Apache 2.0) |
 | `inputs.py` | buttons, joystick and keyboard, from Tildagon-gallery |
 
 ## Building `_mp3.mpy`
@@ -71,3 +72,11 @@ python3 tests/test_player.py     # PC: decoder (host build), tags, art, player, 
 tools/badge.py bench             # on the badge: decode speed and 10 s of sound
 tools/badge.py deploy            # copy the app to /apps/audioplayer
 ```
+
+## Internal RAM
+
+Native code has to live in the ESP32-S3's internal RAM, and stays there until
+the badge restarts. With the gallery's whole imgtool (85 KB) loaded next to the
+MP3 decoder, internal RAM ran out (24 bytes free): the screen stopped updating
+and USB dropped while the music played on. `_mp3.mpy` now holds the MP3 decoder
+and a JPEG-only shrinker in about 46 KB.

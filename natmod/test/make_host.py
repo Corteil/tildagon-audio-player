@@ -30,4 +30,11 @@ c = os.path.join(HERE, "host_mp3.c")
 open(c, "w").write(host)
 subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-I" + os.path.join(NAT, "libs"), c,
                 "-o", os.path.join(HERE, "host_mp3.so")], check=True)
-print("built", os.path.join(HERE, "host_mp3.so"))
+J = os.path.join(NAT, "libs", "jpegdec", "src")
+import platform
+# JPEGDEC.h defines HAS_NEON on aarch64 even with NO_SIMD, without including the header
+neon = ["-include", "arm_neon.h"] if platform.machine() in ("aarch64", "arm64") else []
+subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-w", "-DNO_SIMD"] + neon + [ "-I" + NAT, "-I" + os.path.join(NAT, "shim"), "-I" + J,
+                os.path.join(HERE, "host_art.c"), os.path.join(NAT, "artcore.c"), os.path.join(NAT, "lib_jpegdec.c"),
+                "-o", os.path.join(HERE, "host_art.so")], check=True)
+print("built", os.path.join(HERE, "host_mp3.so"), "and host_art.so")
