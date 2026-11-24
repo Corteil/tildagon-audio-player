@@ -46,12 +46,20 @@ except ImportError:
 
 SETTINGS = "/audioplayer_settings.txt"   # in the badge's flash
 PUMP_MS = 15            # background task period
-REDRAW_MS = 200         # the now-playing screen is redrawn this often (art is slow to draw)
+REDRAW_MS = 100         # the now-playing screen is redrawn this often (for the meters)
 SEEK_S = 10             # a held LEFT/RIGHT jumps this far each repeat
 ROWS = 7                # list rows on screen
 REPEATS = ("off", "all", "one")
 PORTS = (1, 2, 3, 4, 5, 6)
 LED_LEVEL = 60          # brightest an LED meter light gets (0-255)
+# the on-screen meters (degrees, clockwise from 3 o'clock, as ctx.arc): right
+# side from 5 o'clock (60) up to 2 o'clock (-30), the left mirrored (7 to 10)
+VU_BOTTOM, VU_TOP = 60, -30
+VU_SEGS = 12
+VU_RADIUS = 106         # inside the progress ring (116)
+VU_WIDTH = 7
+VU_DB = 40              # the meters show the top 40 dB
+VU_FALL = 0.12          # how far a meter drops each redraw
 DEBUG = False
 
 
@@ -93,6 +101,7 @@ class AudioPlayerApp(app.App):
         self.redraw = True
         self.since_draw = 0
         self.held = {}           # LEFT/RIGHT held time on the now screen
+        self.vu = [0.0, 0.0]     # meter levels shown, left and right
         self.leds_on = False
         self.busy = None         # text while a slow job runs
         self.job = None          # the slow job, run on the next update after busy is drawn
@@ -627,7 +636,7 @@ class AudioPlayerApp(app.App):
             ctx.rgb(0.12, 0.12, 0.2).rectangle(-50, -78, 100, 100).fill()
             self._text(ctx, "~", 0, -30, 40, (0.4, 0.4, 0.6))
         name = t.get("title") or (_stem(split(self.track)[1]) if self.track else "Nothing playing")
-        self._text(ctx, name, 0, 46, 16, (1, 1, 1), 200)
+        self._text(ctx, name, 0, 46, 16, (1, 1, 1), 170)
         who = t.get("artist") or (t.get("album") or "")
         if who:
             self._text(ctx, who, 0, 66, 13, (0.6, 0.8, 1), 180)
@@ -650,10 +659,7 @@ class AudioPlayerApp(app.App):
                 ctx.begin_path()
                 ctx.arc(0, 0, 116, -pi / 2, -pi / 2 + 2 * pi * frac, 0)
                 ctx.stroke()
-            l, r = p.peaks()
-            for x, v in ((-70, l), (66, r)):        # small level bars beside the art
-                hgt = int(min(1.0, v * 1.6) * 60)
-                ctx.rgb(0.3, 0.9, 0.4).rectangle(x, 10 - hgt, 4, hgt).fill()
+            self._draw_vu(ctx)
             if not self.toast:
                 n = len(self.order)
                 info = "%d/%d" % (self.qpos + 1, n) if n else ""
@@ -664,6 +670,46 @@ class AudioPlayerApp(app.App):
                 self._text(ctx, info, 0, 104, 10, (0.5, 0.5, 0.5))
         else:
             self._text(ctx, "CONFIRM to play", 0, 86, 12, (0.6, 0.6, 0.6))
+
+    def _vu_levels(self):
+        """(left, right) meter levels 0..1: the peaks on a 40 dB scale, rising
+        at once and falling back slowly."""
+        from math import log10
+        new = self.player.peaks() if self.player.playing else (0.0, 0.0)
+        out = []
+        for i, v in enumerate(new):
+            lv = (20 * log10(v) + VU_DB) / VU_DB if v > 0.0001 else 0.0
+            lv = max(0.0, min(1.0, lv))
+            lv = max(lv, self.vu[i] - VU_FALL)
+            out.append(lv)
+        self.vu = out
+        return out
+
+    def _draw_vu(self, ctx):
+        """Two meters along the edge of the screen: the right channel from 5
+        o'clock up to 2 o'clock, the left mirrored from 7 up to 10. Segments
+        light from the bottom: green, then yellow, then red."""
+        from math import pi
+        l, r = self._vu_levels()
+        seg = (VU_TOP - VU_BOTTOM) / VU_SEGS          # degrees per segment (negative: going up)
+        ctx.line_width = VU_WIDTH
+        for level, side in ((r, 1), (l, -1)):
+            lit = level * VU_SEGS
+            for i in range(VU_SEGS):
+                a0 = VU_BOTTOM + i * seg + seg * 0.12
+                a1 = a0 + seg * 0.76
+                if side < 0:                          # mirror: angle a -> 180 - a (and it now runs clockwise)
+                    a0, a1 = 180 - a0, 180 - a1
+                else:
+                    a0, a1 = a1, a0                   # arcs are drawn clockwise, from the smaller angle
+                if i < lit:
+                    c = (0.2, 0.9, 0.3) if i < VU_SEGS * 0.6 else (1, 0.85, 0.2) if i < VU_SEGS * 0.85 else (1, 0.25, 0.2)
+                else:
+                    c = (0.13, 0.13, 0.16)
+                ctx.rgb(*c)
+                ctx.begin_path()
+                ctx.arc(0, 0, VU_RADIUS, a0 * pi / 180, a1 * pi / 180, 0)
+                ctx.stroke()
 
     def _draw_settings(self, ctx):
         self._text(ctx, "Settings", 0, -95, 16, (0.4, 0.8, 1))

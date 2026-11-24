@@ -210,7 +210,7 @@ class Player:
             return 0.0
         if self.finished:
             return self.src.duration or self.src.position()
-        if not self.playing:
+        if not self.playing or not self.rate:
             return self._paused_at
         el = self._played_ms(ticks_ms())
         heard = min(self._written, el * self.rate // 1000)
