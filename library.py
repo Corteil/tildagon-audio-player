@@ -63,8 +63,12 @@ def mount(port):
 def roots():
     out = []
     for m in mounts():
-        music = m + "/" + MUSIC
-        out.append(music if _isdir(music) else m)
+        try:
+            names = os.listdir(m)
+        except OSError:
+            names = []
+        music = [n for n in names if n.lower() == MUSIC.lower() and _isdir(m + "/" + n)]
+        out.append(m + "/" + music[0] if music else m)
     return out
 
 
