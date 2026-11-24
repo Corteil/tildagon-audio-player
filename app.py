@@ -18,9 +18,11 @@ import random
 try:
     from . import source, player, library, tags, art
     from .inputs import Inputs
+    from .names import join, split, show
 except ImportError:
     import source, player, library, tags, art
     from inputs import Inputs
+    from names import join, split, show
 
 try:
     from time import ticks_ms, ticks_diff
@@ -59,7 +61,9 @@ def _fmt(s):
 
 
 def _stem(name):
-    return name.rpartition(".")[0] or name
+    """A file name without its extension, as a str for the screen."""
+    n = show(name)
+    return n.rpartition(".")[0] or n
 
 
 class AudioPlayerApp(app.App):
@@ -121,7 +125,7 @@ class AudioPlayerApp(app.App):
         d = {"volume": self.volume, "sound_port": self.sound_port, "sd_port": self.sd_port,
              "shuffle": "1" if self.shuffle else "0", "repeat": self.repeat,
              "leds": "1" if self.leds else "0"}
-        if self.folder:
+        if self.folder and isinstance(self.folder, str):
             d["folder"] = self.folder
         try:
             with open(SETTINGS, "w") as f:
@@ -173,7 +177,7 @@ class AudioPlayerApp(app.App):
         self.entries = items
         if select is not None:
             for i, (k, n) in enumerate(items):
-                if n == select:
+                if show(n) == show(select):
                     self.sel = i
                     break
         self.redraw = True
@@ -182,7 +186,7 @@ class AudioPlayerApp(app.App):
         if self._top():
             return False
         f = self.folder
-        parent, _, name = f.rpartition("/")
+        parent, name = split(f)
         if f in self.roots:
             self._enter(None, select=f)
         else:
@@ -190,10 +194,10 @@ class AudioPlayerApp(app.App):
         return True
 
     def _label(self, kind, name):
-        if kind == "dir" and name.startswith("/"):     # a card: "/sdcard/Music" -> "sdcard/"
+        if kind == "dir" and isinstance(name, str) and name.startswith("/"):     # a card: "/sdcard/Music" -> "sdcard/"
             return name.split("/")[1] + "/"
         if kind == "dir":
-            return name.rpartition("/")[2] + "/" if "/" in name else name + "/"
+            return show(name) + "/"
         if kind == "track":
             return _stem(name)
         return name
@@ -202,7 +206,7 @@ class AudioPlayerApp(app.App):
 
     def _play_folder(self, start_name=None):
         dirs, tracks = library.listing(self.folder)
-        self.queue = [self.folder + "/" + t for t in tracks]
+        self.queue = [join(self.folder, t) for t in tracks]
         first = tracks.index(start_name) if start_name in tracks else 0
         self._make_order(first)
         self._save()
@@ -236,7 +240,7 @@ class AudioPlayerApp(app.App):
             print("audioplayer: can't play", path, repr(e))
             self.player.stop()
             self.fails += 1
-            self._toast("Can't play " + _stem(path.rpartition("/")[2]))
+            self._toast("Can't play " + _stem(split(path)[1]))
             if self.fails < len(self.queue):
                 self._advance(1, auto=True)
             return
@@ -381,7 +385,7 @@ class AudioPlayerApp(app.App):
         elif k == "CONFIRM":
             kind, name = self.entries[self.sel]
             if kind == "dir":
-                self._enter(name if self.folder is None else self.folder + "/" + name)
+                self._enter(name if self.folder is None else join(self.folder, name))
             elif kind == "track":
                 self._play_folder(name)
             elif kind == "all":
@@ -409,8 +413,8 @@ class AudioPlayerApp(app.App):
             self._volume(-1)
         elif k == "CANCEL":
             self.state = "browse"
-            here = self.track and self.folder and self.track.rpartition("/")[0] == self.folder
-            self._enter(self.folder, select=self.track.rpartition("/")[2] if here else None)
+            here = self.track and self.folder and split(self.track)[0] == self.folder
+            self._enter(self.folder, select=split(self.track)[1] if here else None)
         elif k == "NEXT":
             self._advance(1)
         elif k == "PREV":
@@ -582,7 +586,7 @@ class AudioPlayerApp(app.App):
         self.draw_overlays(ctx)
 
     def _draw_browse(self, ctx):
-        title = "Music" if self.folder is None or self._top() else self.folder.rpartition("/")[2]
+        title = "Music" if self.folder is None or self._top() else show(split(self.folder)[1])
         self._text(ctx, title, 0, -95, 16, (0.4, 0.8, 1), 130)
         if self.note:
             y = -40
@@ -600,7 +604,7 @@ class AudioPlayerApp(app.App):
             w = max(40, 2 * half - 30)
             if i == self.sel:
                 ctx.rgb(0.15, 0.3, 0.5).rectangle(-w / 2 - 6, y - 10, w + 12, 20).fill()
-            playing = kind == "track" and self.track == (self.folder or "") + "/" + name
+            playing = kind == "track" and self.folder is not None and self.track == join(self.folder, name)
             rgb = (1, 0.85, 0.3) if playing else (0.7, 0.9, 1) if kind in ("dir", "now", "settings", "all") else (1, 1, 1)
             self._text(ctx, self._label(kind, name), 0, y, 15, rgb, w)
         if n > ROWS and not self.note:
@@ -622,7 +626,7 @@ class AudioPlayerApp(app.App):
         else:
             ctx.rgb(0.12, 0.12, 0.2).rectangle(-50, -78, 100, 100).fill()
             self._text(ctx, "~", 0, -30, 40, (0.4, 0.4, 0.6))
-        name = t.get("title") or (_stem(self.track.rpartition("/")[2]) if self.track else "Nothing playing")
+        name = t.get("title") or (_stem(split(self.track)[1]) if self.track else "Nothing playing")
         self._text(ctx, name, 0, 46, 16, (1, 1, 1), 200)
         who = t.get("artist") or (t.get("album") or "")
         if who:

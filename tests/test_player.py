@@ -404,6 +404,38 @@ app.sel = i
 press(app, "CONFIRM")
 check(app.track.endswith("beep.wav") or app.toast, "app: a broken file is skipped (%s)" % app.track)
 
+# names that aren't UTF-8 (the badge's FAT gives code page 437 bytes: "÷" is 0xF6, "é" 0x82)
+import audioplayer.names as N
+ED = MUSIC.encode() + b"/Ed Sheeran"
+os.makedirs(ED + b"/\xf6")
+shutil.copy(ALB + "/01 song.mp3", ED + b"/\xf6/01 Caf\x82.mp3")
+shutil.copy(ALB + "/02 song.mp3", ED + b"/\xf6/02 Plain.mp3")
+check(N.show(b"\xf6") == "÷" and N.show(b"Caf\x82") == "Café", "names: code page 437 shown right")
+app.player.stop()
+app.state = "browse"
+app._enter(MUSIC + "/Ed Sheeran")
+check([n for k, n in app.entries if k == "dir"] == [b"\xf6"], "names: folder with a ÷ is listed (as bytes)")
+c = screen(app)
+check("÷/" in c.texts, "names: and shown as ÷/")
+app.sel = [n for k, n in app.entries].index(b"\xf6")
+press(app, "CONFIRM")
+check(app.folder == ED + b"/\xf6" and [n for k, n in app.entries if k == "track"] == [b"01 Caf\x82.mp3", "02 Plain.mp3"],
+      "names: opens it; tracks with and without odd names")
+c = screen(app)
+check("01 Café" in c.texts and "02 Plain" in c.texts, "names: track names shown")
+app.sel = [n for k, n in app.entries].index(b"01 Caf\x82.mp3")
+press(app, "CONFIRM")
+check(app.player.playing and app.track == ED + b"/\xf6/01 Caf\x82.mp3" and app.cover, "names: plays it, with art")
+c = screen(app)
+check("Song 1" in c.texts, "names: now playing works")
+press(app, "RIGHT")
+check(app.track == ED + b"/\xf6/02 Plain.mp3", "names: next track in that folder")
+press(app, "CANCEL")
+check(app.state == "browse" and app.entries[app.sel][1] == "02 Plain.mp3", "names: back to the list, on the track")
+app._save()
+check("folder=" not in open(A.SETTINGS).read() or "Ed Sheeran" not in open(A.SETTINGS).read(), "names: a bytes folder isn't saved")
+check(len(list(L.walk_tracks(MUSIC))) == 7, "names: walk finds them too")
+
 # settings
 app.player.stop()
 app.state = "browse"

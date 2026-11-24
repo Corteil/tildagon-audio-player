@@ -13,6 +13,11 @@ use too much of its internal RAM); small ones are drawn as they are.
 import os
 
 try:
+    from .names import entries, join, split, low
+except ImportError:
+    from names import entries, join, split, low
+
+try:
     from . import _mp3
 except (ImportError, ValueError):       # the native part doesn't suit this firmware
     try:
@@ -47,7 +52,7 @@ def _remove(p):
 
 
 def _split(path):
-    d, _, n = path.rpartition("/")
+    d, n = split(path)
     return d or "/", n
 
 
@@ -57,16 +62,13 @@ def folder_cover(folder):
     if folder in _folders:
         return _folders[folder]
     pics = []
-    try:
-        for n in os.listdir(folder):
-            low = n.lower()
-            if not n.startswith(".") and low.endswith(PICS):
-                pics.append(n)
-    except OSError:
-        pass
+    for n, is_dir in entries(folder):
+        ln = low(n)
+        if not is_dir and not ln.startswith(".") and ln.endswith(PICS):
+            pics.append(n)
     pick = None
-    for n in sorted(pics):
-        stem = n.lower().rpartition(".")[0]
+    for n in sorted(pics, key=low):
+        stem = low(n).rpartition(".")[0]
         if stem in NAMES or stem.startswith("albumart_"):
             pick = n
             break
@@ -119,7 +121,7 @@ def _shrink(f, off, n, out):
     w = _Window(f, off, n)
     w.seek(0)
     png, pw, ph = _mp3.art(w.readinto, w.seek, n, bytearray(CHUNK), SIZE)
-    tmp = out + ".part"
+    tmp = out + (b".part" if isinstance(out, bytes) else ".part")
     try:
         with open(tmp, "wb") as o:
             o.write(png)
@@ -142,15 +144,16 @@ def find(track, tags, build=True):
         cover = folder_cover(folder)
         if cover is None:
             return None
-        key = "f_" + cover.rpartition(".")[0]
-        src, off = folder + "/" + cover, 0
+        # (a cover named in code page 437 gets a plain ASCII key)
+        key = "f_" + "".join(c if c.isalpha() or c.isdigit() else "_" for c in low(cover).rpartition(".")[0])
+        src, off = join(folder, cover), 0
         try:
             n = os.stat(src)[6]
         except OSError:
             return None
-        jpeg = not cover.lower().endswith(".png")
-    cache = folder + "/" + DIR
-    out = "%s/%s.png" % (cache, key)
+        jpeg = not low(cover).endswith(".png")
+    cache = join(folder, DIR)
+    out = join(cache, key + ".png")
     if _exists(out):
         w, h = _png_size(out)
         return (out, w, h)
@@ -162,7 +165,7 @@ def find(track, tags, build=True):
         if not emb and n <= RAW_MAX:
             return (src, SIZE, SIZE)
         if emb and n <= RAW_MAX and build:
-            raw = "%s/%s.%s" % (cache, key, "jpg" if jpeg else "png")
+            raw = join(cache, key + (".jpg" if jpeg else ".png"))
             if not _exists(raw):
                 try:
                     os.mkdir(cache)

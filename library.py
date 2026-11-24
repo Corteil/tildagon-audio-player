@@ -6,13 +6,17 @@
                              no card is mounted yet (the SD Card app usually does)
     listing(folder)          (folders, tracks): names, sorted, dot-files left out
     walk_tracks(folder)      every track under folder, folder by folder
+
+Names that aren't UTF-8 come back as bytes (see names.py).
 """
 import os
 
 try:
     from . import source
+    from .names import entries, join, low
 except ImportError:
     import source
+    from names import entries, join, low
 
 MUSIC = "Music"
 MAX_DEPTH = 6
@@ -63,42 +67,29 @@ def mount(port):
 def roots():
     out = []
     for m in mounts():
-        try:
-            names = os.listdir(m)
-        except OSError:
-            names = []
-        music = [n for n in names if n.lower() == MUSIC.lower() and _isdir(m + "/" + n)]
+        music = [n for n, d in entries(m) if d and isinstance(n, str) and n.lower() == MUSIC.lower()]
         out.append(m + "/" + music[0] if music else m)
     return out
 
 
-def _key(n):
-    return n.lower()
-
-
 def listing(folder):
     dirs, tracks = [], []
-    try:
-        names = os.listdir(folder)
-    except OSError:
-        return dirs, tracks
-    for n in names:
-        if n.startswith("."):
+    for n, is_dir in entries(folder):
+        if low(n).startswith("."):
             continue
-        p = folder + "/" + n
-        if source.playable(n):
-            tracks.append(n)
-        elif _isdir(p):
+        if is_dir:
             dirs.append(n)
-    dirs.sort(key=_key)
-    tracks.sort(key=_key)
+        elif source.playable(n):
+            tracks.append(n)
+    dirs.sort(key=low)
+    tracks.sort(key=low)
     return dirs, tracks
 
 
 def walk_tracks(folder, depth=0):
     dirs, tracks = listing(folder)
     for t in tracks:
-        yield folder + "/" + t
+        yield join(folder, t)
     if depth < MAX_DEPTH:
         for d in dirs:
-            yield from walk_tracks(folder + "/" + d, depth + 1)
+            yield from walk_tracks(join(folder, d), depth + 1)

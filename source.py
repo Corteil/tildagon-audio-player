@@ -388,8 +388,14 @@ class Wav:
             pass
 
 
+def _low(name):
+    if isinstance(name, bytes):     # a name that isn't UTF-8 (names.py): its extension is ASCII
+        return "".join(chr(c) if c < 128 else "?" for c in name).lower()
+    return name.lower()
+
+
 def open_source(path):
-    p = path.lower()
+    p = _low(path)
     if p.endswith(".mp3"):
         return Mp3(path)
     if p.endswith(".wav"):
@@ -398,5 +404,5 @@ def open_source(path):
 
 
 def playable(name):
-    n = name.lower()
+    n = _low(name)
     return any(n.endswith(e) for e in EXTS)

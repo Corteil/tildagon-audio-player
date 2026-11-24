@@ -15,7 +15,7 @@ import argparse, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 APP = "/apps/audioplayer"
-FILES = ["__init__.py", "app.py", "inputs.py", "source.py", "player.py", "library.py", "tags.py",
+FILES = ["__init__.py", "app.py", "names.py", "inputs.py", "source.py", "player.py", "library.py", "tags.py",
          "art.py", "_mp3.mpy", "metadata.json", "tildagon.toml"]
 
 
