@@ -87,6 +87,31 @@ def forget(folder=None):
         _folders.pop(folder, None)
 
 
+def _fnv(b):
+    h = 0x811C9DC5
+    for c in b:
+        h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def _cache_for(folder, key):
+    """(cache folder, key) as str. Normally the album's own .art/; for a
+    folder whose path isn't UTF-8 (names.py) the card's /.art/, the key
+    prefixed with a hash of the folder, because ctx.image only takes str paths."""
+    if isinstance(folder, str):
+        return folder + "/" + DIR, key
+    try:
+        from .library import mounts
+    except ImportError:
+        from library import mounts
+    root = ""
+    for m in mounts():                      # the card the folder is on
+        if folder.startswith(m.encode() + b"/"):
+            root = m
+            break
+    return root + "/" + DIR, "d%08x_%s" % (_fnv(folder), key)
+
+
 def _png_size(path):
     try:
         with open(path, "rb") as f:
@@ -152,8 +177,8 @@ def find(track, tags, build=True):
         except OSError:
             return None
         jpeg = not low(cover).endswith(".png")
-    cache = join(folder, DIR)
-    out = join(cache, key + ".png")
+    cache, key = _cache_for(folder, key)
+    out = cache + "/" + key + ".png"
     if _exists(out):
         w, h = _png_size(out)
         return (out, w, h)
@@ -162,17 +187,17 @@ def find(track, tags, build=True):
         return None
     if not (jpeg and _mp3 is not None):
         # can't shrink it here: a small picture file is drawn as it is
-        if not emb and n <= RAW_MAX:
+        if not emb and n <= RAW_MAX and isinstance(src, str):
             return (src, SIZE, SIZE)
-        if emb and n <= RAW_MAX and build:
-            raw = join(cache, key + (".jpg" if jpeg else ".png"))
+        if n <= RAW_MAX and build:          # (a copy with a str path: ctx.image won't take bytes)
+            raw = cache + "/" + key + (".jpg" if jpeg else ".png")
             if not _exists(raw):
                 try:
                     os.mkdir(cache)
                 except OSError:
                     pass
                 try:
-                    _copy(track, off, n, raw)
+                    _copy(src, off, n, raw)
                 except OSError:
                     _failed.add(ident)
                     return None

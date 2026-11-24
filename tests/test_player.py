@@ -426,6 +426,8 @@ check("01 Café" in c.texts and "02 Plain" in c.texts, "names: track names shown
 app.sel = [n for k, n in app.entries].index(b"01 Caf\x82.mp3")
 press(app, "CONFIRM")
 check(app.player.playing and app.track == ED + b"/\xf6/01 Caf\x82.mp3" and app.cover, "names: plays it, with art")
+check(isinstance(app.cover[0], str) and app.cover[0].startswith(CARD + "/.art/d") and os.path.exists(app.cover[0]),
+      "names: its art has a str path (ctx.image won't take bytes): %s" % (app.cover[0],))
 c = screen(app)
 check("Song 1" in c.texts, "names: now playing works")
 press(app, "RIGHT")
