@@ -59,6 +59,9 @@ LED_LEVEL = 60          # brightest an LED meter light gets (0-255)
 # one LED lower.
 LED_RIGHT = (5, 4, 3, 2)
 LED_LEFT = (8, 9, 10, 11)
+# the screen segment (0 = bottom of 12) each pair copies: lit with it, its colour
+# (green 0-7, yellow 8-10, red 11, as _vu_colour)
+LED_SEGS = (2, 5, 8, 11)
 VU_MS = 60              # meters (screen and LEDs) updated this often
 # the on-screen meters (degrees, clockwise from 3 o'clock, as ctx.arc): right
 # side from 5 o'clock (60) up to 2 o'clock (-30), the left mirrored (7 to 10)
@@ -546,14 +549,12 @@ class AudioPlayerApp(app.App):
 
     @staticmethod
     def _led_places():
-        """[(led, side, frac)]: the ring LEDs used as meters, which side (1
-        right, -1 left) and how far up the meter each is (0..1)."""
+        """[(led, side, seg)]: the ring LEDs used as meters, which side (1
+        right, -1 left) and the screen segment (0 = bottom) each copies."""
         out = []
-        n = len(LED_RIGHT)
-        for i in range(n):
-            frac = (i + 0.5) / n
-            out.append((LED_RIGHT[i], 1, frac))
-            out.append((LED_LEFT[i], -1, frac))
+        for i, seg in enumerate(LED_SEGS):
+            out.append((LED_RIGHT[i], 1, seg))
+            out.append((LED_LEFT[i], -1, seg))
         return out
 
     def _meter(self, l, r):
@@ -572,11 +573,12 @@ class AudioPlayerApp(app.App):
             leds = tildagonos.leds
             if self.led_places is None:
                 self.led_places = self._led_places()
-            for led, side, frac in self.led_places:
+            for led, side, seg in self.led_places:
                 level = r if side > 0 else l
-                # fully on a little above its place, fading in just below it
-                v = max(0.0, min(1.0, (level - frac) * VU_SEGS + 1))
-                c = self._vu_colour(frac)
+                # on exactly when that screen segment is (the screen lights
+                # segment i while i < level * VU_SEGS), fading over the last bit
+                v = max(0.0, min(1.0, level * VU_SEGS - seg))
+                c = self._vu_colour(seg / VU_SEGS)
                 leds[led] = (int(c[0] * LED_LEVEL * v), int(c[1] * LED_LEVEL * v), int(c[2] * LED_LEVEL * v))
             leds.write()
         except Exception as e:
