@@ -52,6 +52,14 @@ ROWS = 7                # list rows on screen
 REPEATS = ("off", "all", "one")
 PORTS = (1, 2, 3, 4, 5, 6)
 LED_LEVEL = 60          # brightest an LED meter light gets (0-255)
+# The ring LEDs used as meters, bottom to top. Measured from a photo of the badge
+# (2026-11-24): the ring is turned ~16 degrees from the screen (LED 1 at ~16
+# degrees past 12, then every 30 clockwise), so the mirror pairs are 5/8, 4/9,
+# 3/10, 2/11 (LED 2 at ~46 degrees, LED 11 at ~315). Not 7-10: that side sat
+# one LED lower.
+LED_RIGHT = (5, 4, 3, 2)
+LED_LEFT = (8, 9, 10, 11)
+VU_MS = 60              # meters (screen and LEDs) updated this often
 # the on-screen meters (degrees, clockwise from 3 o'clock, as ctx.arc): right
 # side from 5 o'clock (60) up to 2 o'clock (-30), the left mirrored (7 to 10)
 VU_BOTTOM, VU_TOP = 60, -30
@@ -59,7 +67,7 @@ VU_SEGS = 12
 VU_RADIUS = 106         # inside the progress ring (116)
 VU_WIDTH = 7
 VU_DB = 40              # the meters show the top 40 dB
-VU_FALL = 0.12          # how far a meter drops each redraw
+VU_FALL = 0.08          # how far a meter drops each update (VU_MS)
 DEBUG = False
 
 
@@ -102,6 +110,8 @@ class AudioPlayerApp(app.App):
         self.since_draw = 0
         self.held = {}           # LEFT/RIGHT held time on the now screen
         self.vu = [0.0, 0.0]     # meter levels shown, left and right
+        self.vu_ms = 0
+        self.led_places = None   # the LEDs beside the meters (_led_places)
         self.leds_on = False
         self.busy = None         # text while a slow job runs
         self.job = None          # the slow job, run on the next update after busy is drawn
@@ -323,8 +333,13 @@ class AudioPlayerApp(app.App):
             p.pump()
             if p.finished:
                 self._advance(1, auto=True)
-            elif self.leds and p.playing:
-                self._meter(*p.peaks())
+            else:
+                now = ticks_ms()
+                if ticks_diff(now, self.vu_ms) >= VU_MS:
+                    self.vu_ms = now
+                    self._vu_levels()
+                    if self.leds and p.playing:
+                        self._meter(*self.vu)
 
     def update(self, delta):
         if self.job:
@@ -524,9 +539,26 @@ class AudioPlayerApp(app.App):
 
     # ---- LEDs --------------------------------------------------------------
 
+    @staticmethod
+    def _vu_colour(frac):
+        """A meter segment's colour by how far up it is (0 bottom, 1 top)."""
+        return (0.2, 0.9, 0.3) if frac < 0.6 else (1, 0.85, 0.2) if frac < 0.85 else (1, 0.25, 0.2)
+
+    @staticmethod
+    def _led_places():
+        """[(led, side, frac)]: the ring LEDs used as meters, which side (1
+        right, -1 left) and how far up the meter each is (0..1)."""
+        out = []
+        n = len(LED_RIGHT)
+        for i in range(n):
+            frac = (i + 0.5) / n
+            out.append((LED_RIGHT[i], 1, frac))
+            out.append((LED_LEFT[i], -1, frac))
+        return out
+
     def _meter(self, l, r):
-        """The ring as a VU meter: right channel up the right side (LEDs 6 to 1),
-        left up the left (7 to 12)."""
+        """The ring copies the screen's meters: each LED beside a meter shows
+        the segment next to it (same level, same colour)."""
         if tildagonos is None:
             return
         try:
@@ -538,12 +570,14 @@ class AudioPlayerApp(app.App):
                     pass
                 self.leds_on = True
             leds = tildagonos.leds
-            for side, level in ((range(6, 0, -1), r), (range(7, 13), l)):
-                lit = level * 6 * 1.6     # music peaks sit well below full scale
-                for i, led in enumerate(side):
-                    v = max(0.0, min(1.0, lit - i))
-                    c = (0, LED_LEVEL, 0) if i < 3 else (LED_LEVEL, LED_LEVEL, 0) if i < 5 else (LED_LEVEL, 0, 0)
-                    leds[led] = (int(c[0] * v), int(c[1] * v), int(c[2] * v))
+            if self.led_places is None:
+                self.led_places = self._led_places()
+            for led, side, frac in self.led_places:
+                level = r if side > 0 else l
+                # fully on a little above its place, fading in just below it
+                v = max(0.0, min(1.0, (level - frac) * VU_SEGS + 1))
+                c = self._vu_colour(frac)
+                leds[led] = (int(c[0] * LED_LEVEL * v), int(c[1] * LED_LEVEL * v), int(c[2] * LED_LEVEL * v))
             leds.write()
         except Exception as e:
             print("audioplayer: LEDs", repr(e))
@@ -690,7 +724,7 @@ class AudioPlayerApp(app.App):
         o'clock up to 2 o'clock, the left mirrored from 7 up to 10. Segments
         light from the bottom: green, then yellow, then red."""
         from math import pi
-        l, r = self._vu_levels()
+        l, r = self.vu
         seg = (VU_TOP - VU_BOTTOM) / VU_SEGS          # degrees per segment (negative: going up)
         ctx.line_width = VU_WIDTH
         for level, side in ((r, 1), (l, -1)):
@@ -703,7 +737,7 @@ class AudioPlayerApp(app.App):
                 else:
                     a0, a1 = a1, a0                   # arcs are drawn clockwise, from the smaller angle
                 if i < lit:
-                    c = (0.2, 0.9, 0.3) if i < VU_SEGS * 0.6 else (1, 0.85, 0.2) if i < VU_SEGS * 0.85 else (1, 0.25, 0.2)
+                    c = self._vu_colour(i / VU_SEGS)
                 else:
                     c = (0.13, 0.13, 0.16)
                 ctx.rgb(*c)
