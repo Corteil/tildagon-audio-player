@@ -3,5 +3,5 @@
     "category": "Media",
     "author": "Corteil",
     "description": "MP3 and WAV player for the SD hexpansion, in stereo on an I2S amp, with album art.",
-    "version": "1"
+    "version": "0.1.0"
 }

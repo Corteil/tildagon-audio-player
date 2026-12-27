@@ -26,7 +26,7 @@ except ImportError:
 
 try:
     from time import ticks_ms, ticks_diff
-    from async_helpers import sleep_ms
+    from asyncio import sleep_ms    # the firmware's async_helpers doesn't have it everywhere
 except ImportError:         # the PC tests
     import time as _time
 

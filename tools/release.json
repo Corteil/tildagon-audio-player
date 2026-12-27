@@ -1,0 +1,22 @@
+{
+    "name": "Audio Player",
+    "folder": "audioplayer",
+    "compile": [
+        "app.py",
+        "art.py",
+        "inputs.py",
+        "library.py",
+        "names.py",
+        "player.py",
+        "source.py",
+        "tags.py"
+    ],
+    "copy": [
+        "__init__.py",
+        "metadata.json",
+        "tildagon.toml",
+        "LICENSE",
+        "_mp3.mpy",
+        "NOTICE"
+    ]
+}

@@ -5,6 +5,8 @@ MAX98357As, one set to left and one to right) on a hexpansion port, with album a
 No firmware change: the MP3 decoder is a native module (`_mp3.mpy`) in the app's
 own folder.
 
+Install it from the badge's app store, under Media.
+
 ## Using it
 
 Put music in a `Music` folder on the SD card (or anywhere on the card if there

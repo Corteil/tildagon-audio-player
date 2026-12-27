@@ -8,3 +8,4 @@ natmod/test/host_mp3.so
 tools/.bench_run.py
 natmod/_mp3.mpy
 natmod/test/host_art.so
+build/
